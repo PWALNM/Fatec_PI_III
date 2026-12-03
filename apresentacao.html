@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Os Colibris · Projeto Integrador III</title>
+<!--
+  APRESENTAÇÃO "OS COLIBRIS" — arquivo único (HTML + CSS + JS puros, sem build).
+  Fica na MESMA PASTA do index.html (modelo 3D Praças Vivas).
+
+  COMO EDITAR
+  - O TEXTO de cada slide está nas <section class="slide"> mais abaixo (procure "SLIDE n").
+  - Passos internos: elementos com data-step="1", "2"... aparecem um a um, nessa ordem.
+  - data-part="problema" | "proposta" muda o tema (cores, fundo e jardim 3D).
+    data-bloom="n" troca de "problema" para "proposta" no passo n (slide 5, a virada).
+  - data-layout="wide" deixa o cartão largo (tabelas e números).
+  - Números animados: <span data-count="55" data-prefix="+" data-suffix="%">.
+  - Modelo 3D do Praças Vivas: constantes MODEL_* no início do <script>.
+
+  RECURSOS EXTERNOS: só o Three.js 0.160.0 (mesma URL do index.html, versão fixa), carregado sob demanda
+  para o jardim 3D de fundo. Sem internet, a apresentação funciona com o fundo em gradiente.
+  Fontes: só fontes do sistema (sem Google Fonts).
+-->
+<style>
+  /* =====================================================================
+     1. TEMAS (troque as cores aqui)
+     "proposta" = verde-colibri (vida) · "problema" = entardecer seco (o case)
+     ===================================================================== */
+  :root, body[data-part="proposta"] {
+    --ink: #0b3b33; --strong: #13594c; --accent: #138a6a; --soft: #9ed9c3; --tint: #d8f2e8; --surface: #f4fbf8;
+    --rgb-ink: 11,59,51; --rgb-accent: 19,138,106; --rgb-soft: 158,217,195;
+    --text: #1d3d37; --text-soft: #4d6b64;
+    --hi: #d63a6f; /* destaque iridescente (garganta do colibri) */
+    --bar: linear-gradient(90deg, #d63a6f, #8e4fbf 30%, #138a6a 65%, #9ed9c3 85%, transparent);
+  }
+  body[data-part="problema"] {
+    --ink: #2e1d1a; --strong: #6e3524; --accent: #b5562f; --soft: #e3b48f; --tint: #f6e2cf; --surface: #fcf6ef;
+    --rgb-ink: 46,29,26; --rgb-accent: 181,86,47; --rgb-soft: 227,180,143;
+    --text: #3d2a24; --text-soft: #7a5a4c;
+    --hi: #b5562f;
+    --bar: linear-gradient(90deg, #6e3524, #b5562f 40%, #e3b48f 75%, transparent);
+  }
+  :root {
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif;
+    --font-body: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif;
+    --ease: cubic-bezier(.16, 1, .3, 1);
+  }
+
+  /* =====================================================================
+     2. PALCO 1920×1080 (escala automática, 16:9)
+     ===================================================================== */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1412; font-family: var(--font-body); -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+  #stage {
+    position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px;
+    transform-origin: center center; overflow: hidden; user-select: none; color: var(--ink); background: #0b1412;
+  }
+
+  /* Fundo em duas camadas (uma por tema). A nova entra como uma onda circular saindo do jardim. */
+  .bg { position: absolute; inset: 0; z-index: 0; clip-path: circle(0% at 84% 50%); transition: clip-path 0s linear 1.5s; }
+  .bg.shown { z-index: 1; clip-path: circle(150% at 84% 50%); transition: clip-path 1.4s cubic-bezier(.6,0,.2,1); }
+  .bg-proposta {
+    background:
+      radial-gradient(ellipse 34% 50% at 84% 50%, rgba(214,58,111,.20) 0%, rgba(158,217,195,.28) 40%, rgba(19,138,106,0) 75%),
+      linear-gradient(100deg, #f4fbf8 0%, #e3f4ec 30%, #a8dcc6 50%, #3fa287 66%, #1c6b5a 84%, #0b3b33 100%);
+  }
+  .bg-problema {
+    background:
+      radial-gradient(ellipse 34% 50% at 84% 50%, rgba(255,196,120,.35) 0%, rgba(181,86,47,.22) 45%, rgba(110,53,36,0) 78%),
+      linear-gradient(100deg, #fcf6ef 0%, #f4e6d4 30%, #e2be97 50%, #b9785a 66%, #6e3b3b 84%, #2e1a24 100%);
+  }
+  /* Fundo do encerramento (slide 15): jardim ao anoitecer, para as letras claras aparecerem bem */
+  .bg-end { position: absolute; inset: 0; z-index: 1; opacity: 0; transition: opacity 1.2s ease;
+    background: radial-gradient(ellipse 62% 70% at 50% 46%, rgba(63,162,135,.85) 0%, rgba(28,107,90,.75) 42%, rgba(11,59,51,0) 80%), linear-gradient(180deg, #0f4a40 0%, #0b3b33 60%, #072722 100%); }
+  body.is-end .bg-end { opacity: 1; }
+  .vignette { position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background: radial-gradient(ellipse 85% 85% at 55% 50%, rgba(0,0,0,0) 60%, rgba(var(--rgb-ink),.40) 100%); }
+  #bg3d { position: absolute; inset: 0; z-index: 3; width: 1920px; height: 1080px; pointer-events: none; opacity: 0; transition: opacity 1.2s ease; }
+  #bg3d.on { opacity: 1; }
+
+  /* =====================================================================
+     3. CABEÇALHO E RODAPÉ (dentro do palco)
+     ===================================================================== */
+  .topbar { position: absolute; left: 0; right: 0; top: 0; height: 96px; z-index: 30; display: flex; align-items: center; justify-content: space-between; padding: 0 56px; pointer-events: none; }
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .brand svg { width: 64px; height: 44px; filter: drop-shadow(0 6px 10px rgba(var(--rgb-ink),.25)); }
+  .brand strong { display: block; font: 800 26px var(--font-display); letter-spacing: .22em; color: var(--ink); }
+  .brand span { display: block; font-size: 17px; font-weight: 700; letter-spacing: .06em; color: var(--strong); }
+  .chips { display: flex; gap: 12px; align-items: center; }
+  .chip, #count { height: 46px; border-radius: 999px; display: inline-flex; align-items: center; padding: 0 22px; color: #fff;
+    background: rgba(var(--rgb-ink),.86); border: 1.5px solid rgba(255,255,255,.5); box-shadow: 0 8px 20px -10px rgba(0,0,0,.6); }
+  .chip { font-size: 15px; font-weight: 800; letter-spacing: .22em; text-transform: uppercase; }
+  #count { font: 700 20px var(--font-display); letter-spacing: .08em; }
+
+  /* Trilha de progresso: um ramo fino na base da cena; um colibri voa até o slide atual */
+  .footbar { position: absolute; left: 70px; right: 70px; bottom: 34px; height: 30px; z-index: 30; }
+  .track { position: absolute; left: 0; right: 0; top: 50%; height: 3px; transform: translateY(-50%); border-radius: 2px;
+    background: rgba(255,255,255,.38); box-shadow: 0 1px 6px rgba(var(--rgb-ink),.25); }
+  .track .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 2px;
+    background: linear-gradient(90deg, var(--soft), var(--accent) 60%, var(--hi)); transition: width 1s var(--ease), background .8s; }
+  .track .dot { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; cursor: pointer; display: grid; place-items: center; }
+  .track .dot::before { content: ""; width: 9px; height: 9px; transform: rotate(45deg); border-radius: 2px;
+    background: rgba(255,255,255,.75); box-shadow: 0 0 0 1.5px rgba(var(--rgb-ink),.25); transition: background .5s, transform .5s; }
+  .track .dot.done::before { background: var(--accent); }
+  .track .dot.cur::before { transform: rotate(45deg) scale(0); }
+  .track .dot:hover::before { transform: rotate(45deg) scale(1.5); }
+  .rail-bird { position: absolute; top: 50%; left: 0; width: 78px; height: 52px; margin: -46px 0 0 -44px; pointer-events: none;
+    transition: left 1s var(--ease); filter: drop-shadow(0 4px 6px rgba(0,0,0,.25)); }
+  .rail-bird svg { width: 78px; height: 52px; display: block; transition: transform .3s; overflow: visible; }
+  .rail-bird.back svg { transform: scaleX(-1); }
+  .rail-bird svg { animation: railBob 1.4s ease-in-out infinite; }
+  @keyframes railBob { 50% { translate: 0 -3px; } }
+  #bar { display: none; } /* compatibilidade: o progresso agora é a trilha .track */
+
+  /* =====================================================================
+     4. SLIDES + CARTÃO DE VIDRO
+     Transição única: fade + deslize + desfoque, com leve giro 3D do cartão.
+     ===================================================================== */
+  .slide {
+    position: absolute; inset: 0; z-index: 5; padding: 110px 90px 100px;
+    display: flex; flex-direction: column; justify-content: center;
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity .55s ease, visibility 0s linear .9s;
+    perspective: 1800px;
+  }
+  .slide.active { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .7s ease .08s, visibility 0s; }
+  .card {
+    position: relative; width: 1280px; max-height: 870px;
+    scale: var(--fit, 1); transform-origin: left center;
+    background: linear-gradient(160deg, rgba(255,255,255,.94), rgba(255,255,255,.80));
+    backdrop-filter: blur(18px) saturate(1.15); -webkit-backdrop-filter: blur(18px) saturate(1.15);
+    border: 1px solid rgba(var(--rgb-soft),.7); border-radius: 32px;
+    padding: 58px 72px 60px;
+    box-shadow: 0 40px 90px -36px rgba(var(--rgb-ink),.6), 0 2px 0 rgba(255,255,255,.95) inset;
+    overflow: hidden;
+    transform: translateX(70px) rotateY(-7deg); filter: blur(8px);
+    transition: transform .9s var(--ease), filter .7s ease, background .8s, border-color .8s;
+  }
+  .slide.active .card { transform: none; filter: none; }
+  .slide.past .card { transform: translateX(-70px) rotateY(7deg); }
+  .slide[data-trans="zoom"] .card { transform: scale(.9); }
+  .slide[data-trans="zoom"].active .card { transform: none; }
+  .slide[data-layout="wide"] .card { width: 1740px; }
+  .card::before { content: ""; position: absolute; left: 0; top: 0; height: 6px; width: 46%; background: var(--bar); border-top-left-radius: 32px; }
+  .card::after { /* marca d'água: colibri */
+    content: ""; position: absolute; right: -10px; bottom: -18px; width: 300px; height: 200px; opacity: .06; pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 80'%3E%3Cg fill='%230b3b33'%3E%3Cpath d='M42 46 L8 38 L20 48 L6 58 L44 53 Z'/%3E%3Cpath d='M38 46 C46 31 72 30 82 39 C87 45 81 54 67 56 C54 58 44 55 38 46 Z'/%3E%3Ccircle cx='81' cy='38' r='9'/%3E%3Cpath d='M89 36.5 L118 33 L89 40 Z'/%3E%3Cpath d='M62 41 C54 14 42 4 28 1 C38 16 46 30 56 44 Z'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain;
+  }
+  .card-meta { position: absolute; right: 44px; top: 34px; display: flex; align-items: center; gap: 14px; font: 700 20px var(--font-display); color: var(--soft); letter-spacing: .12em; }
+  .stepper { display: inline-flex; gap: 7px; }
+  .stepper i { width: 11px; height: 11px; border-radius: 50%; background: var(--tint); border: 1.5px solid var(--soft); transition: background .3s, transform .3s, border-color .3s; }
+  .stepper i.on { background: var(--accent); border-color: var(--accent); transform: scale(1.15); }
+
+  /* Entrada dos elementos fixos (rvIn, em cascata) e dos passos (.r) */
+  .slide.active .rv { animation: rvIn .85s var(--ease) both; animation-delay: calc(var(--i, 0) * 90ms + 200ms); }
+  @keyframes rvIn { from { opacity: 0; transform: translateY(20px); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
+  .r { opacity: 0; transform: translateY(20px); filter: blur(5px); transition: opacity .6s ease, transform .75s var(--ease), filter .6s ease; }
+  .r.on { opacity: 1; transform: none; filter: none; }
+
+  /* Tipografia (1920×1080): títulos ≥ 40px, texto ≥ 24px */
+  .kicker { display: inline-flex; align-items: center; gap: 14px; font-size: 24px; font-weight: 900; letter-spacing: .26em; text-transform: uppercase; color: var(--accent); margin-bottom: 18px; }
+  h1 { font: 800 150px/1 var(--font-display); letter-spacing: -2px; }
+  h2 { font: 800 60px/1.1 var(--font-display); color: var(--ink); margin-bottom: 44px; letter-spacing: -.5px; max-width: 1080px; }
+  .slide[data-layout="wide"] h2 { max-width: none; }
+  .sub { font-size: 40px; color: var(--strong); margin-top: 26px; line-height: 1.3; font-weight: 600; }
+  .names { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 40px; }
+  .names span { font-size: 26px; font-weight: 700; color: var(--ink); background: #fff; border: 1.5px solid var(--soft); border-radius: 999px; padding: 10px 24px; box-shadow: 0 10px 22px -16px rgba(var(--rgb-ink),.6); }
+  .meta { font-size: 28px; color: var(--text-soft); margin-top: 40px; line-height: 1.5; }
+  ul.list { list-style: none; display: flex; flex-direction: column; gap: 26px; }
+  ul.list li { font-size: 38px; line-height: 1.25; padding-left: 50px; position: relative; color: var(--text); }
+  ul.list li::before { content: ""; position: absolute; left: 4px; top: .42em; width: 18px; height: 18px; transform: rotate(45deg); background: var(--accent); border-radius: 3px; }
+  .big { font-size: 40px; line-height: 1.3; color: var(--text); }
+  .quote { font: 700 56px/1.22 var(--font-display); color: var(--ink); border-left: 12px solid var(--hi); padding-left: 44px; }
+  .strike { position: relative; display: inline-block; color: var(--text-soft); }
+  .strike::after { content: ""; position: absolute; left: 0; top: 55%; height: 6px; width: 0; background: var(--hi); border-radius: 3px; transition: width .7s var(--ease); }
+  .struck::after { width: 100%; }
+  .goal { font-size: 34px; color: var(--text-soft); margin-top: 44px; }
+  .goal b { color: var(--accent); }
+  .grad { background: linear-gradient(180deg, var(--accent), var(--ink)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  /* Capa: título com letras separadas (os colibris pousam nelas) */
+  .cover h1 .lt { display: inline-block; background: linear-gradient(180deg, var(--accent) 10%, var(--ink) 95%); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: 8px; }
+  .cover h1 .lt.hop { animation: hop .7s cubic-bezier(.3,1.7,.5,1); }
+  @keyframes hop { 30% { transform: translateY(-16px) scaleY(1.04); } 100% { transform: none; } }
+  .divider { width: 260px; height: 2px; margin: 34px 0 6px; background: linear-gradient(90deg, var(--soft), transparent); position: relative; }
+  .divider::after { content: ""; position: absolute; left: 0; top: -6px; width: 14px; height: 14px; transform: rotate(45deg); background: var(--hi); }
+  .branch { position: absolute; left: 1450px; top: 850px; width: 440px; height: 140px; z-index: 6; pointer-events: none; }
+
+  /* Slide 3: número grande */
+  .split { display: flex; gap: 60px; align-items: center; }
+  .num { font: 800 200px/1 var(--font-display); letter-spacing: -5px; min-width: 520px; }
+  .numcap { font-size: 30px; color: var(--text-soft); margin-top: 6px; }
+
+  /* Slide 9: diagrama */
+  .trio { display: flex; gap: 26px; align-items: center; margin-top: 10px; }
+  .node { width: 330px; height: 330px; border-radius: 50%; border: 6px solid var(--accent); background: radial-gradient(circle at 35% 30%, #fff, var(--tint));
+          display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; box-shadow: 0 24px 50px -28px rgba(var(--rgb-ink),.7); }
+  .node b { font: 800 56px var(--font-display); color: var(--accent); text-transform: uppercase; letter-spacing: 1px; }
+  .node span { font-size: 30px; color: var(--text-soft); margin-top: 10px; }
+  .plus { font: 300 70px var(--font-display); color: var(--soft); }
+
+  /* Slide 10: indicadores */
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 30px 34px; }
+  .stat { background: #fff; border: 1px solid rgba(var(--rgb-soft),.7); border-radius: 22px; padding: 28px 34px; box-shadow: 0 16px 34px -26px rgba(var(--rgb-ink),.6); }
+  .stat .n { font: 800 100px/1 var(--font-display); letter-spacing: -2px; }
+  .stat .l { font-size: 30px; color: var(--text); margin-top: 12px; line-height: 1.3; }
+  .stat .l small { display: block; font-size: 24px; color: var(--text-soft); margin-top: 6px; }
+
+  /* Slide 12: etapas */
+  .steps3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 34px; }
+  .st { background: #fff; border: 1px solid rgba(var(--rgb-soft),.7); border-radius: 22px; padding: 30px 34px 34px; position: relative; overflow: hidden; }
+  .st::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 6px; background: var(--bar); }
+  .st .no { font-size: 24px; font-weight: 900; color: var(--accent); letter-spacing: 2px; }
+  .st h3 { font: 800 44px/1.12 var(--font-display); margin: 12px 0 16px; color: var(--ink); }
+  .st p { font-size: 30px; color: var(--text-soft); line-height: 1.35; }
+
+  /* Slide 13: tabela */
+  table { width: 100%; border-collapse: separate; border-spacing: 0 10px; }
+  th { font-size: 24px; text-transform: uppercase; letter-spacing: 2px; color: var(--accent); text-align: left; padding: 0 22px 6px; }
+  td { font-size: 28px; line-height: 1.3; padding: 18px 22px; background: #fff; vertical-align: top; color: var(--text); border-top: 1px solid rgba(var(--rgb-soft),.6); border-bottom: 1px solid rgba(var(--rgb-soft),.6); }
+  td:first-child { font-weight: 800; width: 30%; color: var(--ink); border-left: 6px solid var(--accent); border-radius: 14px 0 0 14px; }
+  td:last-child { border-radius: 0 14px 14px 0; border-right: 1px solid rgba(var(--rgb-soft),.6); }
+  tr.r { transform: none; filter: none; }
+
+  /* =====================================================================
+     5. SLIDE DO MODELO 3D (ocupa o slide inteiro)
+     ===================================================================== */
+  .slide.model { padding: 0; justify-content: flex-start; background: #0b0e14; }
+  .model-host { position: absolute; inset: 0; }
+  .model-host iframe { width: 100%; height: 100%; border: 0; display: block; background: #0b0e14; pointer-events: none; }
+  .model-host.interactive iframe { pointer-events: auto; }
+  .model-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #cfd5dd; font-size: 40px; text-align: center; padding: 120px; background: #0b0e14; transition: opacity .5s; }
+  .model-msg.hide { opacity: 0; pointer-events: none; }
+  .model-title { position: absolute; left: 56px; top: 116px; font: 800 40px var(--font-display); color: #fff; background: rgba(10,14,28,.6); padding: 12px 28px; border-radius: 999px; z-index: 3; }
+  .model-cap { position: absolute; left: 0; right: 0; bottom: 0; height: 260px; z-index: 3; pointer-events: none;
+               background: linear-gradient(to top, rgba(8,11,18,.85), rgba(8,11,18,0)); }
+  .model-cap .r { position: absolute; left: 0; right: 0; bottom: 110px; text-align: center; font: 800 64px var(--font-display); color: #fff; }
+  body.is-cover .topbar { opacity: 0; }
+  .topbar { transition: opacity .6s ease; }
+  body.is-model .brand strong, body.is-model .brand span, body.is-end .brand strong, body.is-end .brand span { color: #fff; }
+
+  /* Slide 15: texto de reserva (só quando o 3D não carrega) */
+  .slide.end { align-items: center; }
+  .end-title { font-size: 240px; color: #f4fbf8; opacity: 0; }
+  .slide.end.active .end-title { animation: rvIn 1s var(--ease) 3s both; }
+  body.has3d .slide.end .end-title { animation: none; opacity: 0; }
+
+  /* =====================================================================
+     6. COLIBRIS DA CAPA (SVG desenhado aqui, animado por JS)
+     ===================================================================== */
+  #birds { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
+  .hb { position: absolute; left: 0; top: 0; width: 120px; height: 80px; will-change: transform; }
+  .hb svg { width: 120px; height: 80px; overflow: visible; display: block; }
+  .hb-wing { transform-box: view-box; transform-origin: 60px 42px; animation: flap .07s linear infinite alternate; }
+  @keyframes flap { from { transform: scaleY(1); } to { transform: scaleY(-.5); } }
+  .hb.perched .hb-wing { animation: none; transform: rotate(-38deg) scale(.75, .55); }
+  .hb.perched svg { animation: bob 1.1s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-3px) rotate(-3deg); } }
+
+
+  /* =====================================================================
+     7. PAINEL FORA DO PALCO: ajuda
+     ===================================================================== */
+  #help { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.78); color: #fff; display: none; align-items: center; justify-content: center; font: 400 26px/1.7 var(--font-body); }
+  #help.show { display: flex; }
+  #help div { background: #18201e; padding: 36px 54px; border-radius: 14px; border: 2px solid #138a6a; }
+  #help kbd { background: #2c3634; padding: 2px 10px; border-radius: 6px; font: 700 22px var(--font-body); }
+
+  /* Sem animações para quem pede menos movimento */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .card, .slide.past .card, .slide[data-trans="zoom"] .card { transform: none !important; filter: none !important; }
+    .r { transform: none !important; filter: none !important; }
+    body:not(.has3d) .end-title { opacity: 1; }
+  }
+  .no-trans, .no-trans * { transition: none !important; }
+</style>
+</head>
+<body data-part="proposta">
+
+<div id="stage" class="no-trans">
+  <!-- Fundo: duas camadas de tema + vinheta + jardim 3D (canvas) -->
+  <div class="bg bg-proposta shown" data-bg="proposta"></div>
+  <div class="bg bg-problema" data-bg="problema"></div>
+  <div class="bg-end"></div>
+  <div class="vignette"></div>
+  <canvas id="bg3d" aria-hidden="true"></canvas>
+
+  <!-- Cabeçalho -->
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 120 80" aria-hidden="true"><path d="M42 46 L8 38 L20 48 L6 58 L44 53 Z" fill="#0f5e49"/><path d="M38 46 C46 31 72 30 82 39 C87 45 81 54 67 56 C54 58 44 55 38 46 Z" fill="#1fa37a"/><path d="M75 45 C79 50 86 47 88 42 C84 47 79 48 75 45 Z" fill="#d63a6f"/><circle cx="81" cy="38" r="9" fill="#138a6a"/><path d="M89 36.5 L118 33 L89 40 Z" fill="#26323a"/><path d="M62 41 C54 14 42 4 28 1 C38 16 46 30 56 44 Z" fill="#9be3c8"/></svg>
+      <div><strong>OS COLIBRIS</strong><span>Projeto Integrador III · FATEC Indaiatuba</span></div>
+    </div>
+  </header>
+
+<!-- =====================================================================
+     SLIDES — o texto visível de cada slide está aqui.
+     ===================================================================== -->
+
+<!-- SLIDE 1 — Capa -->
+<section class="slide cover" data-title="Capa" data-section="Abertura" data-part="proposta" data-pose="0">
+  <div class="card">
+    <div class="kicker rv">Projeto Integrador III · FATEC Indaiatuba</div>
+    <h1 class="rv" id="coverTitle">Os Colibris</h1>
+    <div class="divider rv"></div>
+    <p class="sub r" data-step="1">Juventude, desenvolvimento urbano e construção de oportunidades</p>
+    <div class="names r" data-step="2">
+      <span>André Luiz Nascimento Martinho</span>
+      <span>Danilo César Jesuino</span>
+      <span>Felipe Rogério Dunder</span>
+      <span>Felipe Souza Ribeiro</span>
+      <span>Henrique Alvarenga Rocio Castro</span>
+      <span>Núbia de Souza Vieira</span>
+    </div>
+  </div>
+  <!-- Galho onde os colibris pousam (canto inferior direito) -->
+  <svg class="branch rv" viewBox="0 0 440 140" aria-hidden="true">
+    <path d="M0 70 Q220 30 440 50" fill="none" stroke="#5a3b28" stroke-width="9" stroke-linecap="round"/>
+    <path d="M120 52 Q150 20 190 26 Q160 48 120 52Z" fill="#2f8f63"/>
+    <path d="M250 44 Q285 72 330 66 Q292 40 250 44Z" fill="#3fa874"/>
+    <path d="M360 48 Q380 16 420 18 Q395 42 360 48Z" fill="#2f8f63"/>
+    <g transform="translate(70 58)"><circle r="13" fill="#d63a6f"/><circle r="5" fill="#ffd166"/></g>
+  </svg>
+</section>
+
+<!-- SLIDE 2 — Uma cidade em desenvolvimento -->
+<section class="slide" data-title="Uma cidade em desenvolvimento" data-section="O case" data-part="problema" data-pose="1">
+  <div class="card">
+    <div class="kicker rv">O case</div>
+    <h2 class="rv">Uma cidade em desenvolvimento</h2>
+    <ul class="list">
+      <li class="r" data-step="1">Cidade de 150 mil habitantes, no interior do Paraná</li>
+      <li class="r" data-step="2">O prefeito quer atrair investidores com resorts, condomínios e infraestrutura</li>
+      <li class="r" data-step="3">O plano esbarra em problemas ligados à juventude</li>
+    </ul>
+  </div>
+</section>
+
+<!-- SLIDE 3 — Segurança -->
+<section class="slide" data-title="Segurança" data-section="O case" data-part="problema" data-pose="2">
+  <div class="card">
+    <div class="kicker rv">Segurança</div>
+    <h2 class="rv">Afastar os jovens resolve o problema?</h2>
+    <div class="split">
+      <div class="r" data-step="1"><div class="num grad"><span data-count="55" data-prefix="+" data-suffix="%">+55%</span></div><div class="numcap">ocorrências com jovens em quatro anos</div></div>
+      <ul class="list">
+        <li class="r" data-step="2">Lei do silêncio descumprida após as 22h</li>
+        <li class="r" data-step="3">Bebidas e outras substâncias perto de residências</li>
+        <li class="r" data-step="4">Direção perigosa</li>
+      </ul>
+    </div>
+    <p class="big r" data-step="5" style="margin-top:44px;color:var(--accent);font-weight:800">Onde esses jovens deveriam estar?</p>
+  </div>
+</section>
+
+<!-- SLIDE 4 — O problema é maior -->
+<section class="slide" data-title="O problema é maior que a segurança" data-section="O case" data-part="problema" data-pose="3">
+  <div class="card">
+    <div class="kicker rv">Escola, saúde e trabalho</div>
+    <h2 class="rv">O problema é maior que a segurança</h2>
+    <ul class="list">
+      <li class="r" data-step="1">Avaliações externas abaixo de 40%</li>
+      <li class="r" data-step="2">Evasão e faltas acima da média do país; só 20% dos pais acompanham as reuniões</li>
+      <li class="r" data-step="3">Sofrimento emocional sério nas escolas</li>
+      <li class="r" data-step="4">Empresas com dificuldade para preencher vagas; a faculdade mais antiga da cidade fecha</li>
+    </ul>
+  </div>
+</section>
+
+<!-- SLIDE 5 — A pergunta muda (no passo 2 o tema vira "proposta": a onda verde e o jardim florescem) -->
+<section class="slide" data-title="A pergunta muda" data-section="A virada" data-part="problema" data-bloom="2" data-trans="zoom" data-pose="4">
+  <div class="card">
+    <div class="kicker rv">A pergunta muda</div>
+    <div class="big r" data-step="1" style="font-size:52px"><span class="strike" data-strike="2">Como tirar os jovens dos espaços?</span></div>
+    <div class="quote r" data-step="2" style="margin-top:50px">Que espaços, vínculos e oportunidades oferecemos para que eles queiram ficar aqui?</div>
+    <p class="goal r" data-step="3"><b>Objetivo:</b> reduzir a vulnerabilidade dos jovens e incluí-los no desenvolvimento da cidade.</p>
+  </div>
+</section>
+
+<!-- SLIDE 6 — Frente 1 -->
+<section class="slide" data-title="Frente 1: escola em tempo integral" data-section="Proposta" data-part="proposta" data-pose="5">
+  <div class="card">
+    <div class="kicker rv">Frente 1</div>
+    <h2 class="rv">Escola em tempo integral para o jovem ter onde estar</h2>
+    <ul class="list">
+      <li class="r" data-step="1">Refeições e reforço escolar</li>
+      <li class="r" data-step="2">Esporte, arte, música e cultura</li>
+      <li class="r" data-step="3">Oficinas e projetos, não só mais aulas</li>
+      <li class="r" data-step="4">Projeto de Vida e orientação profissional</li>
+      <li class="r" data-step="5">Festival de talentos, campeonatos, clubes e projetos culturais dos próprios jovens</li>
+    </ul>
+  </div>
+</section>
+
+<!-- SLIDE 7 — Frente 2 -->
+<section class="slide" data-title="Frente 2: escuta ativa" data-section="Proposta" data-part="proposta" data-pose="6">
+  <div class="card">
+    <div class="kicker rv">Frente 2</div>
+    <h2 class="rv">Escuta ativa para identificar o risco antes da ocorrência</h2>
+    <ul class="list">
+      <li class="r" data-step="1">Rodas de conversa e professores-tutores</li>
+      <li class="r" data-step="2">Psicólogos e assistentes sociais ligados à escola</li>
+      <li class="r" data-step="3">Sinais de alerta: faltas, queda de rendimento, isolamento</li>
+      <li class="r" data-step="4">Conselho Municipal da Juventude</li>
+      <li class="r" data-step="5">Estudantes participam das decisões</li>
+    </ul>
+  </div>
+</section>
+
+<!-- SLIDE 8 — Frente 3 -->
+<section class="slide" data-title="Frente 3: tecnologia e qualificação" data-section="Proposta" data-part="proposta" data-pose="7">
+  <div class="card">
+    <div class="kicker rv">Frente 3</div>
+    <h2 class="rv">Tecnologia e qualificação para começar uma carreira</h2>
+    <ul class="list">
+      <li class="r" data-step="1">Aprendizagem personalizada em matemática e português</li>
+      <li class="r" data-step="2">Programação, robótica, audiovisual e empreendedorismo digital</li>
+      <li class="r" data-step="3">Dados da escola para detectar cedo quem pode evadir</li>
+      <li class="r" data-step="4">Educação midiática</li>
+      <li class="r" data-step="5">Parcerias com empresas: estágio e aprendizagem</li>
+    </ul>
+  </div>
+</section>
+
+<!-- SLIDE 9 — Como as frentes se reforçam -->
+<section class="slide" data-title="Como as três frentes se reforçam" data-section="Proposta" data-part="proposta" data-pose="8">
+  <div class="card">
+    <div class="kicker rv">Juntas</div>
+    <h2 class="rv">Como as três frentes se reforçam</h2>
+    <div class="trio">
+      <div class="node r" data-step="1"><b>Espaço</b><span>tempo integral</span></div>
+      <div class="plus r" data-step="2">+</div>
+      <div class="node r" data-step="2"><b>Vínculo</b><span>escuta ativa</span></div>
+      <div class="plus r" data-step="3">+</div>
+      <div class="node r" data-step="3"><b>Motivo</b><span>tecnologia</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- SLIDE 10 — Paraná -->
+<section class="slide" data-title="Tempo integral no Paraná" data-section="Evidências" data-part="proposta" data-layout="wide" data-pose="9">
+  <div class="card">
+    <div class="kicker rv">Evidências</div>
+    <h2 class="rv">O Paraná já ampliou o ensino em tempo integral</h2>
+    <div class="stats">
+      <div class="stat r" data-step="1"><div class="n grad"><span data-count="73">73</span> → <span data-count="485">485</span></div><div class="l">colégios em tempo integral<small>2019 → 2026</small></div></div>
+      <div class="stat r" data-step="2"><div class="n grad"><span data-count="128" data-prefix="+" data-suffix="%">+128%</span></div><div class="l">de matrículas no ensino integral<small>2022 a 2024</small></div></div>
+      <div class="stat r" data-step="3"><div class="n grad"><span data-count="65.6" data-dec="1" data-suffix="%">65,6%</span></div><div class="l">das escolas integrais melhoraram o Ideb (fundamental II)<small>2021 a 2023</small></div></div>
+      <div class="stat r" data-step="4"><div class="n grad">4,2% → <span data-count="0.3" data-dec="1" data-suffix="%">0,3%</span></div><div class="l">abandono no ensino médio público<small>2022 a 2025 · rede pública como um todo</small></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- SLIDE 11 — Praças Vivas (modelo 3D) -->
+<!--
+  Passos do modelo (comandos repetíveis: avançar/voltar sempre deixa o modelo no estado certo):
+  passo 0 = Antes, passo 1 = Depois, passo 2 = vista aérea. Troque o modelo mudando data-src.
+  O jardim 3D de fundo PARA de renderizar neste slide (não disputa a GPU com o modelo).
+-->
+<section class="slide model" data-title="Praças Vivas" data-section="Praças Vivas" data-part="proposta" data-model data-src="index.html"
+         data-model-steps='["antes vista-orbita","depois vista-orbita","depois vista-aerea"]'>
+  <div class="model-host" id="modelHost"></div>
+  <div class="model-title">Praças Vivas</div>
+  <div class="model-cap">
+    <span class="r" data-only="0">Antes</span>
+    <span class="r" data-only="1">Depois: Praças Vivas</span>
+    <span class="r" data-only="2">A cidade</span>
+  </div>
+</section>
+
+<!-- SLIDE 12 — Como transformar em realidade -->
+<section class="slide" data-title="Como colocar em prática" data-section="Implementação" data-part="proposta" data-layout="wide" data-pose="10">
+  <div class="card">
+    <div class="kicker rv">Implementação</div>
+    <h2 class="rv">Como colocar as propostas em prática</h2>
+    <div class="steps3">
+      <div class="st r" data-step="1"><div class="no">ETAPA 1</div><h3>Diagnóstico e escuta</h3><p>Perfil dos jovens, espaços públicos, demandas das empresas e consulta à comunidade</p></div>
+      <div class="st r" data-step="2"><div class="no">ETAPA 2 · ATÉ O MÊS 12</div><h3>Projetos-piloto</h3><p>Arena Colibri (1º espaço do Praças Vivas), escolas-piloto e 1ª turma de estágio</p></div>
+      <div class="st r" data-step="3"><div class="no">ETAPA 3</div><h3>Expansão e acompanhamento</h3><p>Mais espaços e parcerias, ajustes pelos indicadores</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- SLIDE 13 — Quadro-resumo -->
+<section class="slide" data-title="Quadro-resumo" data-section="Implementação" data-part="proposta" data-layout="wide" data-pose="11">
+  <div class="card">
+    <div class="kicker rv">Quadro-resumo</div>
+    <h2 class="rv" style="margin-bottom:22px">Cada problema com sua resposta e seu indicador</h2>
+    <table>
+      <thead><tr><th>Problema do case</th><th>Resposta proposta</th><th>Como acompanhar</th></tr></thead>
+      <tbody>
+        <tr class="r" data-step="1"><td>Jovens ociosos em áreas remotas e à noite</td><td>Escola integral com esporte, arte e projetos</td><td>Matrículas no integral; ocorrências por trimestre</td></tr>
+        <tr class="r" data-step="2"><td>Consumo de álcool e drogas</td><td>Escuta ativa, psicólogos e rede de saúde</td><td>Casos encaminhados; relatos de uso</td></tr>
+        <tr class="r" data-step="3"><td>Direção perigosa e acidentes</td><td>Educação para a vida, mentorias e projetos de protagonismo</td><td>Acidentes com jovens; participação em projetos</td></tr>
+        <tr class="r" data-step="4"><td>Evasão e baixo valor dado aos estudos</td><td>Tecnologia, aprendizagem personalizada e orientação de carreira</td><td>Abandono, frequência e notas</td></tr>
+        <tr class="r" data-step="5"><td>Falta de mão de obra qualificada</td><td>Projetos digitais e parcerias com empresas</td><td>Jovens em estágio ou aprendizagem</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- SLIDE 14 — Conclusão -->
+<section class="slide" data-title="Conclusão" data-section="Encerramento" data-part="proposta" data-pose="12">
+  <div class="card">
+    <div class="kicker rv">Conclusão</div>
+    <div class="quote r" data-step="1">Uma cidade só é desenvolvida quando os jovens encontram nela espaço, voz e oportunidades para construir o próprio futuro.</div>
+  </div>
+</section>
+
+<!-- SLIDE 15 — Obrigado (a palavra é 3D, no jardim de fundo; o h1 só aparece se o 3D não carregar) -->
+<section class="slide end" data-title="Obrigado" data-section="Encerramento" data-part="proposta" data-pose="13" data-end>
+  <h1 class="end-title">Obrigado</h1>
+</section>
+
+  <!-- Colibris da capa (criados por JS) -->
+  <div id="birds" aria-hidden="true"></div>
+
+  <!-- Rodapé -->
+  <footer class="footbar">
+    <div class="track" id="track">
+      <div class="fill" id="trackFill"></div>
+      <!-- colibri da trilha (voa até o slide atual) -->
+      <div class="rail-bird" id="railBird"><svg viewBox="0 0 120 80" aria-hidden="true"><path d="M42 46 L8 38 L20 48 L6 58 L44 53 Z" fill="#0f5e49"/><path d="M38 46 C46 31 72 30 82 39 C87 45 81 54 67 56 C54 58 44 55 38 46 Z" fill="#1fa37a"/><path d="M75 45 C79 50 86 47 88 42 C84 47 79 48 75 45 Z" fill="#d63a6f"/><circle cx="81" cy="38" r="9" fill="#138a6a"/><path d="M89 36.5 L118 33 L89 40 Z" fill="#26323a"/><circle cx="83.5" cy="36" r="2" fill="#0b1416"/><g class="hb-wing"><path d="M62 41 C54 14 42 4 28 1 C38 16 46 30 56 44 Z" fill="#9be3c8"/></g></svg></div>
+    </div>
+  </footer>
+</div><!-- /#stage -->
+
+<div id="bar"></div>
+<div id="help"><div>
+  <b>Teclas</b><br>
+  <kbd>→</kbd> <kbd>Espaço</kbd> <kbd>PageDown</kbd> ou clique: avançar · <kbd>←</kbd> <kbd>PageUp</kbd>: voltar<br>
+  <kbd>F</kbd> tela cheia · <kbd>I</kbd> girar o modelo 3D · <kbd>H</kbd> esta ajuda<br>
+  <kbd>B</kbd> repetir o voo dos colibris · <kbd>Home</kbd> / <kbd>End</kbd>: primeiro / último slide
+</div></div>
+
+<script>
+/* =====================================================================
+   CONFIGURAÇÃO
+   ===================================================================== */
+const MODEL_SRC     = "index.html"; // arquivo do modelo (mesma pasta). Por slide: data-src na <section>.
+const MODEL_QUALITY = "media";      // "baixa" | "media" | "alta" | "" (automática)
+// Teste no PC da apresentação: abra apresentacao.html?debug=1 (mostra FPS no modelo).
+// Se ficar abaixo de ~40 FPS, use MODEL_QUALITY = "baixa".
+const MODEL_TIMEOUT_MS = 20000;     // aviso se o modelo não responder (precisa de internet para o Three.js)
+const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"; // mesma versão do index.html
+const BG3D_ENABLED = true;          // false = sem jardim 3D de fundo (só gradiente)
+
+/* =====================================================================
+   MOTOR DA APRESENTAÇÃO (não precisa editar para mudar o conteúdo)
+   ===================================================================== */
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stage = document.getElementById('stage');
+const slides = [...document.querySelectorAll('.slide')];
+const helpEl = document.getElementById('help');
+const trackEl = document.getElementById('track');
+let cur = 0, step = 0, scaleK = 1;
+
+/* --- escala 16:9 para qualquer tela --- */
+function fit() {
+  scaleK = Math.min(innerWidth / 1920, innerHeight / 1080);
+  stage.style.transform = `translate(-50%, -50%) scale(${scaleK})`;
+  if (window.BG3D) BG3D.resize();
+}
+addEventListener('resize', fit); fit();
+
+/* --- passos de cada slide --- */
+function modelSteps(sl) { try { return JSON.parse(sl.dataset.modelSteps || '[]'); } catch (e) { return []; } }
+function maxStep(sl) {
+  let m = 0;
+  sl.querySelectorAll('[data-step]').forEach(e => m = Math.max(m, +e.dataset.step));
+  sl.querySelectorAll('[data-only]').forEach(e => m = Math.max(m, +e.dataset.only));
+  m = Math.max(m, modelSteps(sl).length - 1);
+  return m;
+}
+const MAX = slides.map(maxStep);
+
+/* --- montagem: cascata (--i), numeração e bolinhas de passo em cada cartão, trilha do rodapé --- */
+slides.forEach((sl, i) => {
+  sl.querySelectorAll('.rv').forEach((e, k) => e.style.setProperty('--i', k));
+  const card = sl.querySelector('.card');
+  if (card) {
+    const meta = document.createElement('div');
+    meta.className = 'card-meta';
+    meta.innerHTML = (MAX[i] ? `<span class="stepper">${'<i></i>'.repeat(MAX[i] + 1)}</span>` : '');
+    card.appendChild(meta);
+  }
+  const seg = document.createElement('i');
+  seg.className = 'dot';
+  seg.style.left = (i / (slides.length - 1) * 100) + '%';
+  seg.title = `${i + 1}. ${sl.dataset.title}`;
+  seg.addEventListener('click', (e) => { e.stopPropagation(); goTo(i); });
+  trackEl.insertBefore(seg, document.getElementById('railBird'));
+});
+// letras do título da capa em <span> (os colibris pousam nelas)
+(function splitTitle() {
+  const h = document.getElementById('coverTitle');
+  h.innerHTML = [...h.textContent].map(c => c === ' ' ? ' ' : `<span class="lt">${c}</span>`).join('');
+})();
+
+/* --- tema do slide (problema/proposta), incluindo a virada no meio do slide 5 --- */
+function partOf(i, s) {
+  const sl = slides[i];
+  if (sl.dataset.bloom && s >= +sl.dataset.bloom) return 'proposta';
+  return sl.dataset.part || 'proposta';
+}
+function applyPart() {
+  const part = partOf(cur, step);
+  if (document.body.dataset.part !== part) {
+    document.body.dataset.part = part;
+    document.querySelectorAll('.bg').forEach(b => b.classList.toggle('shown', b.dataset.bg === part));
+  }
+  if (window.BG3D) BG3D.setPart(part);
+}
+
+/* --- números animados --- */
+function countUp(el) {
+  const to = parseFloat(el.dataset.count), dec = +(el.dataset.dec || 0), pre = el.dataset.prefix || '', suf = el.dataset.suffix || '';
+  const fmt = v => pre + v.toFixed(dec).replace('.', ',') + suf;
+  if (REDUCED) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), D = 1300;
+  (function tick(t) {
+    const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(to * e);
+    if (k < 1) requestAnimationFrame(tick);
+  })(t0);
+}
+
+function applyStep() {
+  const sl = slides[cur];
+  sl.querySelectorAll('[data-step]').forEach(e => {
+    const on = +e.dataset.step <= step, was = e.classList.contains('on');
+    e.classList.toggle('on', on);
+    if (on && !was) e.querySelectorAll('[data-count]').forEach(countUp);
+  });
+  sl.querySelectorAll('[data-only]').forEach(e => e.classList.toggle('on', +e.dataset.only === step));
+  sl.querySelectorAll('[data-strike]').forEach(e => e.classList.toggle('struck', step >= +e.dataset.strike));
+  sl.querySelectorAll('.stepper i').forEach((d, k) => d.classList.toggle('on', k <= step));
+  if (sl.hasAttribute('data-model')) sendModelStep();
+  applyPart();
+}
+
+/* --- cartão sempre cabe na altura (reduz a escala se precisar) --- */
+function fitCard() {
+  const card = slides[cur].querySelector('.card');
+  if (!card) return;
+  card.style.setProperty('--fit', 1);
+  const h = card.scrollHeight, maxH = 870;
+  card.style.setProperty('--fit', h > maxH ? (maxH / h).toFixed(3) : 1);
+}
+
+/* --- modelo 3D: carrega só no slide ativo e descarrega ao sair --- */
+let modelFrame = null, modelReady = false, modelTimer = null, modelMsg = null, interactive = false;
+const host = document.getElementById('modelHost');
+
+function modelUrl(sl) {
+  const p = new URLSearchParams({ embed: '1', ui: '0' });
+  if (MODEL_QUALITY) p.set('q', MODEL_QUALITY);
+  if (new URLSearchParams(location.search).get('debug') === '1') p.set('debug', '1');
+  return (sl.dataset.src || MODEL_SRC) + '?' + p.toString();
+}
+function mountModel(sl) {
+  if (modelFrame) return;
+  modelReady = false;
+  modelMsg = document.createElement('div');
+  modelMsg.className = 'model-msg';
+  modelMsg.textContent = 'Carregando o modelo 3D…';
+  modelFrame = document.createElement('iframe');
+  modelFrame.title = 'Modelo 3D Praças Vivas';
+  modelFrame.setAttribute('allow', 'fullscreen');
+  modelFrame.src = modelUrl(sl);
+  host.append(modelFrame, modelMsg);
+  modelTimer = setTimeout(() => {
+    if (!modelReady) modelMsg.textContent = 'O modelo não respondeu. Verifique a internet (o Three.js vem de CDN) e se index.html está na mesma pasta.';
+  }, MODEL_TIMEOUT_MS);
+}
+function unmountModel() {
+  clearTimeout(modelTimer);
+  setInteractive(false);
+  if (modelFrame) { modelFrame.src = 'about:blank'; modelFrame.remove(); }
+  if (modelMsg) modelMsg.remove();
+  modelFrame = modelMsg = null; modelReady = false;
+}
+function sendModelStep() {
+  if (!modelFrame || !modelReady) return;
+  const cmds = (modelSteps(slides[cur])[step] || '').split(/\s+/).filter(Boolean);
+  cmds.forEach(c => modelFrame.contentWindow.postMessage(c, '*'));
+}
+addEventListener('message', (e) => {
+  const d = e.data;
+  if (!d || d.source !== 'pracas-vivas' || !modelFrame || e.source !== modelFrame.contentWindow) return;
+  if (d.type === 'ready') {
+    modelReady = true;
+    if (modelMsg) modelMsg.classList.add('hide');
+    sendModelStep(); // estado certo do passo atual
+  }
+});
+
+/* --- devolve o foco ao teclado depois de interagir com o 3D --- */
+function setInteractive(on) {
+  interactive = on;
+  host.classList.toggle('interactive', on);
+  if (!on) { try { modelFrame && modelFrame.blur(); } catch (e) {} focus(); document.body.focus(); }
+}
+// Se o foco foi parar dentro do iframe (clique no modelo), volta para cá: as teclas continuam valendo (I ou Esc sai)
+addEventListener('blur', () => {
+  setTimeout(() => { if (modelFrame && document.activeElement === modelFrame) { modelFrame.blur(); focus(); } }, 0);
+});
+
+/* --- navegação --- */
+function render() {
+  const isModel = slides[cur].hasAttribute('data-model');
+  slides.forEach((sl, i) => {
+    sl.classList.toggle('active', i === cur);
+    sl.classList.toggle('past', i < cur);
+  });
+  document.body.classList.toggle('is-model', isModel);
+  slides.forEach((sl, i) => { if (sl.hasAttribute('data-model') && i !== cur) unmountModel(); });
+  if (isModel) mountModel(slides[cur]);
+  document.body.classList.toggle('is-cover', cur === 0);
+  document.body.classList.toggle('is-end', slides[cur].hasAttribute('data-end'));
+  trackEl.querySelectorAll('.dot').forEach((t, i) => { t.classList.toggle('done', i < cur); t.classList.toggle('cur', i === cur); });
+  const pct = cur / (slides.length - 1) * 100, rb = document.getElementById('railBird');
+  rb.classList.toggle('back', render.lastCur != null && cur < render.lastCur);
+  rb.style.left = pct + '%'; document.getElementById('trackFill').style.width = pct + '%';
+  render.lastCur = cur;
+  if (location.hash !== '#slide-' + (cur + 1)) history.replaceState(null, '', '#slide-' + (cur + 1));
+  fitCard();
+  applyStep();
+  syncBg();
+  Birds.onSlide(cur);
+}
+function next() {
+  if (step < MAX[cur]) step++;
+  else if (cur < slides.length - 1) { cur++; step = 0; }
+  else return;
+  render();
+}
+function prev() {
+  if (step > 0) step--;
+  else if (cur > 0) { cur--; step = MAX[cur]; }
+  else return;
+  render();
+}
+function goTo(n, toEnd) { cur = Math.max(0, Math.min(slides.length - 1, n)); step = toEnd ? MAX[cur] : 0; render(); }
+
+/* --- tela cheia --- */
+function toggleFull() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {});
+}
+
+/* --- teclado --- */
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === ' ' || k === 'Enter') { e.preventDefault(); next(); }
+  else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); prev(); }
+  else if (k === 'Home') { goTo(0); }
+  else if (k === 'End') { goTo(slides.length - 1); }
+  else if (k === 'f' || k === 'F') toggleFull();
+  else if (k === 'h' || k === 'H' || k === '?') helpEl.classList.toggle('show');
+  else if (k === 'b' || k === 'B') Birds.replay();
+  else if (k === 'Escape') { helpEl.classList.remove('show'); if (interactive) setInteractive(false); }
+  else if ((k === 'i' || k === 'I') && slides[cur].hasAttribute('data-model')) setInteractive(!interactive);
+});
+
+/* --- clique: avança (20% esquerdo volta). Ignora botões e modo de interação com o 3D --- */
+document.addEventListener('click', (e) => {
+  if (e.target.closest('button, a, #help, .track')) return;
+  if (interactive) return;
+  (e.clientX < innerWidth * 0.2) ? prev() : next();
+});
+
+/* =====================================================================
+   COLIBRIS DA CAPA — "primeira passada": pousam no galho (canto inferior direito),
+   sobem para as letras do título e saem de cena. Roda uma vez; tecla B repete.
+   ===================================================================== */
+const HB_SVG = `<svg viewBox="0 0 120 80"><defs><linearGradient id="hbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d1a8"/><stop offset="1" stop-color="#0f5e49"/></linearGradient></defs>
+<path d="M42 46 L8 38 L20 48 L6 58 L44 53 Z" fill="#0f5e49"/>
+<path d="M38 46 C46 31 72 30 82 39 C87 45 81 54 67 56 C54 58 44 55 38 46 Z" fill="url(#hbg)"/>
+<path d="M75 45 C79 50 86 47 88 42 C84 47 79 48 75 45 Z" fill="#d63a6f"/>
+<circle cx="81" cy="38" r="9" fill="#138a6a"/>
+<path d="M89 36.5 L118 33 L89 40 Z" fill="#26323a"/>
+<circle cx="83.5" cy="36" r="1.9" fill="#0b1416"/>
+<path d="M58 55 L56 62 M64 55 L63 62" stroke="#26323a" stroke-width="1.6" stroke-linecap="round"/>
+<g class="hb-wing"><path d="M62 41 C54 14 42 4 28 1 C38 16 46 30 56 44 Z" fill="#9be3c8" fill-opacity=".92"/></g></svg>`;
+
+const Birds = (() => {
+  const layer = document.getElementById('birds');
+  const FOOT = { x: 60, y: 62 }; // ponto dos pés no SVG (para pousar exatamente no galho/letra)
+  let played = false, anims = [], timers = [], active = false;
+  // galho: Q(0,70)-(220,30)-(440,50) no SVG, posicionado em left 1450, top 850 do palco
+  const branchPt = (x) => { const t = x / 440, y = (1 - t) ** 2 * 70 + 2 * (1 - t) * t * 30 + t * t * 50; return { x: 1450 + x, y: 850 + y }; };
+
+  function clear() {
+    anims.forEach(a => a.cancel()); timers.forEach(clearTimeout);
+    anims = []; timers = []; layer.innerHTML = ''; active = false;
+  }
+  function make() { const d = document.createElement('div'); d.className = 'hb'; d.innerHTML = HB_SVG; layer.appendChild(d); return d; }
+  const T = (p, dir, s = 1.05) => `translate(${p.x - FOOT.x * s}px, ${p.y - FOOT.y * s}px) scale(${dir * s}, ${s})`;
+  function at(fn, sec) { timers.push(setTimeout(fn, sec * 1000)); }
+
+  function letterTop(idx) {
+    const lts = document.querySelectorAll('#coverTitle .lt'), el = lts[Math.min(idx, lts.length - 1)];
+    const r = el.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    return { x: (r.left + r.width / 2 - s.left) / scaleK, y: (r.top - s.top) / scaleK + 18, el };
+  }
+
+  function play() {
+    clear(); active = true; played = true;
+    const perches = [branchPt(110), branchPt(230), branchPt(345)];
+    if (REDUCED) { perches.forEach(p => { const b = make(); b.classList.add('perched'); b.style.transform = T(p, -1); }); return; }
+    const letters = [letterTop(0), letterTop(5), letterTop(10)]; // "O", "l", "s"
+    perches.forEach((P, i) => {
+      const b = make(), L = letters[i], s = i * 0.3;
+      const start = { x: 2000 + i * 70, y: 640 - i * 110 };
+      const mid1 = { x: (start.x + P.x) / 2, y: Math.min(start.y, P.y) - 140 };
+      const mid2 = { x: (P.x + L.x) / 2, y: Math.min(P.y, L.y) - 170 };
+      const exit = { x: 2120, y: -180 - i * 60 };
+      const D = 6.4; // s
+      const k = (t) => t / D;
+      const ease = 'cubic-bezier(.45,0,.25,1)';
+      const a = b.animate([
+        { offset: 0,        transform: T(start, -1), easing: ease },
+        { offset: k(0.8),   transform: T(mid1, -1),  easing: ease },
+        { offset: k(1.6),   transform: T(P, -1) },
+        { offset: k(2.7),   transform: T(P, -1),     easing: ease },
+        { offset: k(3.3),   transform: T(mid2, -1),  easing: ease },
+        { offset: k(4.0),   transform: T(L, -1) },
+        { offset: k(5.0),   transform: T(L, -1) },
+        { offset: k(5.05),  transform: T(L, 1),      easing: 'cubic-bezier(.5,0,.8,.4)' },
+        { offset: 1,        transform: T(exit, 1) }
+      ], { duration: D * 1000, delay: s * 1000, fill: 'both' });
+      anims.push(a);
+      at(() => b.classList.add('perched'), s + 1.6);
+      at(() => b.classList.remove('perched'), s + 2.7);
+      at(() => { b.classList.add('perched'); L.el.classList.remove('hop'); void L.el.offsetWidth; L.el.classList.add('hop'); }, s + 4.0);
+      at(() => b.classList.remove('perched'), s + 5.0);
+      a.onfinish = () => b.remove();
+    });
+    at(() => { active = false; }, 7.2);
+  }
+  return {
+    // chamada a cada render(): roda na primeira vez que a capa aparece; cancela se sair da capa
+    onSlide(i) {
+      if (i !== 0) { if (active) clear(); played = true; return; }
+      if (!played && !active) at(play, 1.0); // espera o cartão entrar
+    },
+    replay() { played = false; clear(); if (cur !== 0) goTo(0); else at(play, 0.3); }
+  };
+})();
+
+/* =====================================================================
+   JARDIM 3D DE FUNDO (opcional; Three.js carregado sob demanda)
+   Uma flor low-poly, um colibri e pétalas/folhas flutuando.
+   "problema": flor murcha, folhas secas caindo. "proposta": flor aberta, colibri, pétalas subindo.
+   O laço de renderização PARA no slide do modelo (11) e com a aba escondida.
+   ===================================================================== */
+function syncBg() {
+  if (!window.BG3D) return;
+  BG3D.setPose(+(slides[cur].dataset.pose || 0));
+  BG3D.setPart(partOf(cur, step));
+  BG3D.setEnd(slides[cur].hasAttribute('data-end'));
+  if (slides[cur].hasAttribute('data-model') || document.hidden) BG3D.stop(); else BG3D.start();
+}
+document.addEventListener('visibilitychange', syncBg);
+
+(async function initBg3D() {
+  if (!BG3D_ENABLED) return;
+  let THREE;
+  try { THREE = await import(THREE_URL); }
+  catch (e) { console.warn('Jardim 3D indisponível (sem internet?). Seguindo só com o gradiente.', e); return; }
+  try {
+    const canvas = document.getElementById('bg3d');
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
+    renderer.setClearColor(0x000000, 0);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(32, 16 / 9, 0.1, 100);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.1); scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(3, 6, 5); scene.add(sun);
+
+    const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: .7, ...o });
+    const flower = new THREE.Group(); flower.scale.setScalar(.78); flower.position.y = .9; scene.add(flower);
+    // haste e folhas
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(.06, .09, 3.2, 5), M(0x2f8f63)); stem.position.y = -1.6;
+    const stemPivot = new THREE.Group(); stemPivot.position.y = -3.2; flower.add(stemPivot);
+    const stemTop = new THREE.Group(); stemPivot.add(stemTop); stemTop.position.y = 3.2; stemTop.add(stem);
+    const leafMat = M(0x3fa874);
+    [[-1, -2.2, 0.6], [1, -1.6, -0.5]].forEach(([sx, y, rz]) => {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(.5, 5, 3), leafMat);
+      leaf.scale.set(1, .12, .38); leaf.position.set(sx * .42, y + 1.6, 0); leaf.rotation.z = sx * rz;
+      stemTop.add(leaf);
+    });
+    // cabeça da flor (no topo da haste)
+    const head = new THREE.Group(); stemTop.add(head); head.position.y = 0;
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(.32, 0), M(0xffc845)); head.add(core);
+    const petalMat = M(0xd63a6f);
+    const petals = [];
+    for (let k = 0; k < 7; k++) {
+      const pv = new THREE.Group(); pv.rotation.y = k / 7 * Math.PI * 2; head.add(pv);
+      const tilt = new THREE.Group(); pv.add(tilt);
+      const p = new THREE.Mesh(new THREE.SphereGeometry(.55, 6, 3), petalMat);
+      p.scale.set(1, .16, .42); p.position.x = .62; tilt.add(p); petals.push(tilt);
+    }
+    // colibri 3D (só aparece no tema "proposta")
+    const bird = new THREE.Group(); bird.rotation.order = 'YXZ'; scene.add(bird);
+    const bodyM = M(0x1fa37a, { metalness: .35, roughness: .35 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(.26, 7, 5), bodyM); body.scale.set(1.5, .8, .8); bird.add(body);
+    const headB = new THREE.Mesh(new THREE.SphereGeometry(.17, 7, 5), bodyM); headB.position.set(.36, .14, 0); bird.add(headB);
+    const throat = new THREE.Mesh(new THREE.SphereGeometry(.1, 6, 4), M(0xd63a6f)); throat.position.set(.4, .02, 0); bird.add(throat);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(.025, .55, 4), M(0x26323a)); beak.rotation.z = -Math.PI / 2; beak.position.set(.8, .14, 0); bird.add(beak);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(.12, .4, 4), M(0x0f5e49)); tail.rotation.z = Math.PI / 2; tail.position.set(-.5, -.02, 0); bird.add(tail);
+    const wingM = new THREE.MeshStandardMaterial({ color: 0x9be3c8, side: THREE.DoubleSide, transparent: true, opacity: .85 });
+    const wingGeo = new THREE.PlaneGeometry(.24, .75); wingGeo.translate(0, 0, 0); wingGeo.rotateX(Math.PI / 2); wingGeo.translate(0, 0, .375);
+    const wL = new THREE.Mesh(wingGeo, wingM), wR = new THREE.Mesh(wingGeo, wingM);
+    wL.position.set(.05, .12, .08); wR.position.set(.05, .12, -.08); wR.scale.z = -1; bird.add(wL, wR);
+    // pétalas/folhas flutuando
+    const N = 60;
+    const parts = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(.07), new THREE.MeshBasicMaterial({ color: 0xd63a6f, transparent: true, opacity: .8 }), N);
+    const seeds = [...Array(N)].map(() => ({ x: (Math.random() - .5) * 9, y: (Math.random() - .5) * 6, z: (Math.random() - .5) * 4, s: .5 + Math.random(), r: Math.random() * 6 }));
+    scene.add(parts);
+    const dummy = new THREE.Object3D();
+
+    // poses de câmera por slide (data-pose): ângulo, elevação e distância em volta da flor
+    const POSES = [
+      { az: .35, el: .10, d: 10 }, { az: -.5, el: .25, d: 11 }, { az: -.2, el: .05, d: 10 }, { az: .5, el: .35, d: 12 },
+      { az: 0, el: .12, d: 9 },    { az: .4, el: .15, d: 9.5 }, { az: -.35, el: .2, d: 9.5 }, { az: .7, el: .1, d: 10 },
+      { az: 0, el: .3, d: 8.5 },   { az: -.6, el: .2, d: 13 },  { az: .2, el: .4, d: 13 },  { az: -.2, el: .3, d: 13 },
+      { az: .1, el: .08, d: 7.5 }, { az: -.12, el: .07, d: 12.9, tx: -3.5, ty: .4, off: 0 } // a última enquadra o "Obrigado"
+    ].map(p => ({ tx: 0, ty: 0, off: .34, ...p })); // tx/ty: ponto olhado; off: quanto a cena vai para a direita
+    const target = { ...POSES[0] }, camS = { ...POSES[0] };
+    let bloomT = 1, bloom = 1, raf = 0, last = performance.now(), t = 0;
+    const cDry = new THREE.Color(0xb88a52), cPetal = new THREE.Color(0xd63a6f), cLeafDry = new THREE.Color(0x8a6a3e), cLeaf = new THREE.Color(0x3fa874);
+    const cPartDry = new THREE.Color(0x9a6b3c), cPart = new THREE.Color(0xe86a9a);
+    const hemiDry = new THREE.Color(0xffc48a), hemiOk = new THREE.Color(0xffffff);
+
+    /* --- "OBRIGADO" 3D (slide 15): o colibri sobrevoa a palavra soltando pólen, cada letra brota quando
+       ele passa e o último "o" é a própria flor do jardim. Letras desenhadas aqui (sem fonte externa). --- */
+    const thanks = (() => {
+      const S = .24, Y0 = .4, GAP = .17;                 // traço, linha de base e espaço entre letras
+      const faceM = M(0xfffaf0, { roughness: .55, emissive: 0xfff4e0, emissiveIntensity: .32 }), sideM = M(0xd63a6f, { roughness: .5, emissive: 0xd63a6f, emissiveIntensity: .15 }), goldM = M(0xffc845);
+      const ext = (sh) => new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: .3, bevelEnabled: true, bevelSize: .03, bevelThickness: .04, bevelSegments: 1, curveSegments: 14 }), [faceM, sideM]);
+      const ring = (x, y, r, w = S) => { const s = new THREE.Shape(); s.absarc(x, y, r, 0, Math.PI * 2, false); const h = new THREE.Path(); h.absarc(x, y, r - w, 0, Math.PI * 2, true); s.holes.push(h); return ext(s); };
+      const bar = (x, y0, y1) => { const s = new THREE.Shape(); s.moveTo(x, y0); s.lineTo(x + S, y0); s.lineTo(x + S, y1); s.lineTo(x, y1); s.closePath(); return ext(s); };
+      const arc = (x, y, r, a0, a1) => { const s = new THREE.Shape(); s.absarc(x, y, r, a0, a1, false); s.absarc(x, y, r - S, a1, a0, true); s.closePath(); return ext(s); };
+      const dot = () => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(.19, 0), goldM); m.position.set(S / 2, 1.34, .15); return m; };
+      const GL = [ // [largura, peças]
+        [1.46, [ring(.73, .73, .73, .27)]],                                                        // O
+        [1, [ring(.5, .5, .5), bar(0, 0, 1.46)]],                                                  // b
+        [.8, [bar(0, 0, 1), arc(.45, .55, .45, .6, Math.PI)]],                                     // r
+        [S, [bar(0, 0, 1), dot()]],                                                                // i
+        [1, [ring(.5, .5, .5), bar(1 - S, 0, 1), arc(.5, 0, .5, Math.PI * 1.14, Math.PI * 2)]],    // g
+        [1, [ring(.5, .5, .5), bar(1 - S, 0, 1)]],                                                 // a
+        [1, [ring(.5, .5, .5), bar(1 - S, 0, 1.46)]]                                               // d
+      ];
+      const word = new THREE.Group(); scene.add(word);
+      const letters = [];
+      let x = -.5 - GAP - .22 - GL.reduce((a, g) => a + g[0], 0) - GAP * (GL.length - 1);
+      GL.forEach(([w, ps]) => {
+        const g = new THREE.Group(); ps.forEach(p => { p.position.x -= w / 2; g.add(p); });
+        g.position.set(x + w / 2, Y0, 0); word.add(g); letters.push({ g, x: x + w / 2 }); x += w + GAP;
+      });
+      // último "o": anel preso à haste da flor, em volta do miolo dourado
+      const lastO = new THREE.Group(); lastO.add(ring(0, 0, .5, .21)); lastO.position.z = .12; stemTop.add(lastO);
+      // florzinhas que crescem embaixo da palavra
+      const stemG = new THREE.CylinderGeometry(.025, .04, 1, 5); stemG.translate(0, .5, 0);
+      const petG = new THREE.SphereGeometry(.17, 5, 3), corG = new THREE.IcosahedronGeometry(.09, 0), leafG = new THREE.SphereGeometry(.2, 5, 3);
+      const greenM = M(0x3fa874), petMs = [M(0xe86a9a), M(0xffd9e6), M(0x9be3c8)];
+      const minis = [[-7.7, .95], [-6.75, .6], [-5.75, 1.15], [-4.9, .7], [-4.15, .95], [-3.2, .62], [-2.3, 1.1], [-1.35, .7], [.95, .85]].map(([mx, h], i) => {
+        const g = new THREE.Group(); g.position.set(mx, -1.75, .25 + (i % 3) * .3);
+        const st = new THREE.Mesh(stemG, greenM); st.scale.y = h; g.add(st);
+        const lf = new THREE.Mesh(leafG, greenM); lf.scale.set(1, .14, .4); lf.position.set(i % 2 ? .16 : -.16, h * .45, 0); lf.rotation.z = i % 2 ? .5 : -.5; g.add(lf);
+        const hd = new THREE.Group(); hd.position.y = h; hd.rotation.x = 1.1; g.add(hd); hd.add(new THREE.Mesh(corG, goldM));
+        for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, p = new THREE.Mesh(petG, petMs[i % 3]); p.scale.set(1, .2, .5); p.position.set(Math.cos(a) * .2, 0, -Math.sin(a) * .2); p.rotation.y = a; hd.add(p); }
+        word.add(g); return { g, hd, x: mx };
+      });
+      // chão do jardim
+      const ground = new THREE.Mesh(new THREE.SphereGeometry(1, 30, 12), M(0x1c6b5a, { roughness: .95 }));
+      ground.scale.set(14, 2, 6); word.add(ground);
+      petalMat.emissive = new THREE.Color(0xd63a6f); petalMat.emissiveIntensity = 0;
+      const leaves = stemTop.children.filter(c => c.material === leafMat).map(m => ({ m, y: m.position.y })); // descem para não aparecer no furo do "o"
+      // pólen solto pelo colibri
+      const PN = 70, pollen = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(.045), new THREE.MeshBasicMaterial({ color: 0xffd866 }), PN);
+      pollen.frustumCulled = false; word.add(pollen);
+      const grains = [...Array(PN)].map(() => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3() }));
+      let gi = 0, emit = 0;
+
+      // tempos do voo (s): vai até o "O", atravessa a palavra e para na flor
+      const A = 1.2, B = 2.4, C = .9, X0 = letters[0].x, END = new THREE.Vector3(1.02, 1.2, 1.15), YAW_END = 2.44;
+      const legA = new THREE.CatmullRomCurve3([new THREE.Vector3(-1.1, 1.15, .4), new THREE.Vector3(-3.6, 2.9, .9), new THREE.Vector3(X0 - .6, 2.9, 1), new THREE.Vector3(X0 - .3, 2.2, .7)]);
+      const legC = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 2.2, .7), new THREE.Vector3(1.1, 2.5, .8), new THREE.Vector3(1.6, 1.8, 1.1), END]);
+      const when = (lx) => A + B * Math.max(0, (lx - X0 + .3) / (.3 - X0)); // instante em que ele passa por cima
+      const pos = new THREE.Vector3();
+      const ease = (u) => u * u * (3 - 2 * u), cl = (u) => Math.min(1, Math.max(0, u));
+      const pop = (u) => u <= 0 ? 0 : u >= 1 ? 1 : 1 + Math.pow(2, -9 * u) * Math.sin((u * 9 - .75) * 2.1) * (1 - u); // brota com leve balanço
+      let on = false, T = 0, w = 0, yaw = 0;
+      word.visible = lastO.visible = false;
+
+      function path(T) {
+        if (T < A) legA.getPoint(ease(T / A), pos);
+        else if (T < A + B) { const u = (T - A) / B; pos.set(X0 - .3 + (.3 - X0) * u, 2.2 + Math.sin(u * Math.PI * 7) * .13 * Math.sin(u * Math.PI), .7); }
+        else legC.getPoint(ease(cl((T - A - B) / C)), pos);
+        return pos;
+      }
+      return {
+        set(v) { if (v && !on) { T = REDUCED ? 60 : -.35; } on = v; },
+        update(dt) {
+          w += ((on ? 1 : 0) - w) * (1 - Math.exp(-(on ? 5 : 7) * dt));
+          if (!on && w < .004) { if (w) { w = 0; word.visible = lastO.visible = false; head.rotation.x = 0; petalMat.emissiveIntensity = 0; petals.forEach(p => p.scale.setScalar(1)); leaves.forEach(l => { l.m.position.y = l.y; }); } return; }
+          word.visible = lastO.visible = true;
+          if (on) T += dt;
+          // letras
+          letters.forEach((l, i) => {
+            const p = pop((T - when(l.x)) / 1.1), s = Math.max(.0001, p * w);
+            l.g.scale.setScalar(s);
+            l.g.position.y = Y0 - (1 - Math.min(1, p)) * .7 + Math.sin(t * 1.4 + i * .7) * .03;
+            l.g.rotation.y = -(1 - p) * 1.3 + Math.sin(t * .8 + i * .55) * .13;
+          });
+          // a flor vira de frente e o anel do "o" se abre nela
+          const f = ease(cl((T - A) / B)) * w, po = pop((T - when(0)) / 1.1) * w;
+          head.rotation.x = f * Math.PI / 2;
+          petals.forEach(p => { p.rotation.z *= 1 - .75 * f; p.scale.setScalar(1 + .3 * f); });
+          petalMat.emissiveIntensity = .35 * f;
+          leaves.forEach(l => { l.m.position.y = l.y - .95 * f; });
+          ground.position.set(-3.5, -3.58 - (1 - w) * 1.8, 0);
+          lastO.scale.setScalar(Math.max(.0001, po / .78));
+          minis.forEach((m, i) => { m.g.scale.setScalar(Math.max(.0001, pop((T - when(m.x) - .25) / 1.2) * w)); m.g.rotation.z = Math.sin(t * .9 + i) * .05; m.hd.rotation.y = t * .2 + i; });
+          // colibri: sai de onde estava, faz o percurso e fica bebendo na flor
+          path(Math.max(0, T));
+          const done = T > A + B + C;
+          if (done) pos.set(END.x + Math.sin(t * 1.1) * .06, END.y + Math.sin(t * 1.9) * .05, END.z);
+          const want = done ? YAW_END : T > A + B + C * .55 ? YAW_END : T < A * .75 ? 2.9 : 0;
+          yaw = REDUCED ? YAW_END : yaw + (want - yaw) * (1 - Math.exp(-9 * dt));
+          if (w < .02 && on) yaw = bird.rotation.y;
+          bird.position.lerp(pos, w);
+          bird.rotation.y += (yaw - bird.rotation.y) * w;
+          bird.rotation.z += ((done ? -.22 : -.1) - bird.rotation.z) * w;
+          bird.scale.setScalar(bird.scale.x * (1 + .25 * w));
+          // pólen
+          if (on && T > A * .8 && T < A + B + C * .6) emit += dt * 26; else emit = 0;
+          while (emit >= 1) { emit--; const g = grains[gi = (gi + 1) % PN]; g.life = 1; g.p.copy(bird.position); g.v.set((Math.random() - .5) * .5, -.2 - Math.random() * .4, (Math.random() - .5) * .4); }
+          grains.forEach((g, i) => {
+            if (g.life > 0) { g.life -= dt * .45; g.v.y -= dt * .35; g.p.addScaledVector(g.v, dt); }
+            dummy.position.copy(g.p); dummy.rotation.set(g.life * 9, g.life * 7, 0); dummy.scale.setScalar(Math.max(.0001, g.life) * w);
+            dummy.updateMatrix(); pollen.setMatrixAt(i, dummy.matrix);
+          });
+          pollen.instanceMatrix.needsUpdate = true;
+        }
+      };
+    })();
+
+    function resize() {
+      const pr = Math.min(window.devicePixelRatio || 1, 1.5) * scaleK;
+      renderer.setPixelRatio(Math.max(.5, pr));
+      renderer.setSize(1920, 1080, false);
+      canvas.style.width = '1920px'; canvas.style.height = '1080px';
+      camera.aspect = 16 / 9;
+      camera.setViewOffset(1920, 1080, -camS.off * 1920, 0, 1920, 1080); // flor à direita, livre do cartão
+    }
+    function frame(now) {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+      const k = 1 - Math.exp(-2.2 * dt);
+      for (const key of ['az', 'el', 'd', 'tx', 'ty', 'off']) camS[key] += (target[key] - camS[key]) * k;
+      bloom += (bloomT - bloom) * (1 - Math.exp(-1.6 * dt));
+      const az = camS.az + Math.sin(t * .12) * .12, el = camS.el + Math.sin(t * .17) * .04;
+      camera.setViewOffset(1920, 1080, -camS.off * 1920, 0, 1920, 1080);
+      camera.position.set(camS.tx + Math.sin(az) * Math.cos(el) * camS.d, camS.ty + Math.sin(el) * camS.d + .2, Math.cos(az) * Math.cos(el) * camS.d);
+      camera.lookAt(camS.tx, camS.ty, 0);
+      // flor: murcha (0) → aberta (1)
+      stemPivot.rotation.z = -(1 - bloom) * .45 + Math.sin(t * .8) * .03; // murcha inclinando para fora do cartão
+      head.rotation.z = -(1 - bloom) * .8;
+      head.rotation.y += dt * .25;
+      petals.forEach((p, i) => { p.rotation.z = -1.1 * (1 - bloom) + .28 * bloom + Math.sin(t * 1.3 + i) * .04 * bloom; });
+      petalMat.color.copy(cDry).lerp(cPetal, bloom);
+      leafMat.color.copy(cLeafDry).lerp(cLeaf, bloom);
+      hemi.color.copy(hemiDry).lerp(hemiOk, bloom); sun.intensity = 1.0 + .7 * bloom;
+      // colibri: aparece com o tema "proposta" e paira perto da flor
+      const bs = Math.max(0, (bloom - .4) / .6);
+      bird.scale.setScalar(bs * .9);
+      bird.position.set(-1.1 + Math.sin(t * .9) * .2, 1.15 + Math.sin(t * 1.7) * .1, .4 + Math.cos(t * .7) * .3);
+      bird.rotation.y = Math.sin(t * .9) * .25; bird.rotation.z = .12 + Math.sin(t * 1.7) * .05;
+      thanks.update(dt);
+      const flap = Math.sin(t * 48) * 1.1; wL.rotation.x = flap; wR.rotation.x = -flap;
+      // pétalas sobem (proposta) ou folhas secas caem (problema)
+      const dir = bloom * 2 - 1;
+      parts.material.color.copy(cPartDry).lerp(cPart, bloom);
+      seeds.forEach((s, i) => {
+        s.y += dir * dt * .25 * s.s; if (s.y > 3.5) s.y = -3.5; if (s.y < -3.5) s.y = 3.5;
+        s.r += dt * s.s;
+        dummy.position.set(s.x + Math.sin(t * .5 + i) * .3, s.y, s.z);
+        dummy.rotation.set(s.r, s.r * .7, 0); dummy.scale.setScalar(.7 + s.s * .5);
+        dummy.updateMatrix(); parts.setMatrixAt(i, dummy.matrix);
+      });
+      parts.instanceMatrix.needsUpdate = true;
+      renderer.render(scene, camera);
+    }
+    window.BG3D = {
+      get running() { return raf !== 0; },
+      resize,
+      setPose(i) { Object.assign(target, POSES[i % POSES.length]); },
+      setEnd(on) { thanks.set(on); },
+      setPart(p) { bloomT = p === 'proposta' ? 1 : 0; },
+      start() { if (raf) return; last = performance.now(); raf = requestAnimationFrame(frame); canvas.classList.add('on'); },
+      stop() { if (raf) cancelAnimationFrame(raf); raf = 0; canvas.classList.remove('on'); }
+    };
+    document.body.classList.add('has3d');
+    resize();
+    bloom = bloomT = partOf(cur, step) === 'proposta' ? 1 : 0;
+    Object.assign(camS, POSES[+(slides[cur].dataset.pose || 0) % POSES.length]);
+    syncBg();
+  } catch (e) { console.warn('Falha ao montar o jardim 3D; seguindo sem ele.', e); }
+})();
+
+/* --- URL guarda o slide (#slide-5) --- */
+function fromHash() {
+  const m = /^#slide-(\d+)$/.exec(location.hash);
+  return m ? Math.max(0, Math.min(slides.length - 1, +m[1] - 1)) : 0;
+}
+addEventListener('hashchange', () => { const n = fromHash(); if (n !== cur) goTo(n); });
+cur = fromHash();
+render();
+requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.remove('no-trans')));
+</script>
+</body>
+</html>
